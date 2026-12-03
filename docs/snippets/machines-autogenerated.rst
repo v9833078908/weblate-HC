@@ -141,7 +141,7 @@ The recommended way to use Apertium is to run your own Apertium-APy server.
 .. seealso::
 
    * `Apertium website <https://www.apertium.org/>`_
-   * `Apertium APy documentation <https://wiki.apertium.org/wiki/Apertium-apy>`_
+   * `Apertium APy documentation <https://github.com/apertium/apertium-apy>`_
 
 
 

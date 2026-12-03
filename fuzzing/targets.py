@@ -12,6 +12,7 @@ from binascii import Error as BinasciiError
 from html import escape
 from html.parser import HTMLParser
 from io import BytesIO
+from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 from django.core.exceptions import ValidationError
@@ -527,12 +528,18 @@ def fuzz_backups(data: bytes) -> None:
             if not _is_invalid_iso_timestamp(error):
                 raise
 
-        with contextlib.suppress(
-            json.JSONDecodeError,
-            JSONSchemaValidationError,
-            KeyError,
-            TypeError,
-            UnicodeDecodeError,
+        # Simulate an empty language table so the parser can run without
+        # PostgreSQL while still validating fields and resolving language codes.
+        with (
+            patch("weblate.lang.models.LanguageQuerySet.try_get", return_value=None),
+            contextlib.suppress(
+                json.JSONDecodeError,
+                JSONSchemaValidationError,
+                ValidationError,
+                KeyError,
+                TypeError,
+                UnicodeDecodeError,
+            ),
         ):
             backup.load_memory(archive)
 

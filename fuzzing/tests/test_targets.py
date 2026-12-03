@@ -4,19 +4,61 @@
 from __future__ import annotations
 
 import warnings
+from io import BytesIO
 from unittest.mock import patch
+from zipfile import ZipFile
 
+from django.core.exceptions import ValidationError
 from django.test import SimpleTestCase
 
 from fuzzing.targets import (
+    VALID_MEMORY_JSON,
     _assert_markdown_output_has_no_xss,
     fuzz_backups,
     fuzz_markup,
     fuzz_translation_formats,
 )
+from weblate.trans.backups import ProjectBackup
 
 
 class BackupFuzzTargetTest(SimpleTestCase):
+    def test_valid_memory_archive_does_not_need_database(self) -> None:
+        buffer = BytesIO()
+        with ZipFile(buffer, "w") as archive:
+            archive.writestr("weblate-memory.json", VALID_MEMORY_JSON)
+
+        with (
+            patch(
+                "fuzzing.targets._build_backup_archive", return_value=buffer.getvalue()
+            ),
+            patch.object(
+                ProjectBackup,
+                "load_memory",
+                autospec=True,
+                side_effect=ProjectBackup.load_memory,
+            ) as load_memory,
+        ):
+            fuzz_backups(b"fixture")
+        self.assertEqual(load_memory.call_count, 1)
+        self.assertTrue(load_memory.call_args.args[0].memory_loaded)
+
+    def test_invalid_memory_is_ignored(self) -> None:
+        with patch(
+            "weblate.trans.backups.ProjectBackup.load_memory",
+            side_effect=ValidationError("invalid memory"),
+        ):
+            fuzz_backups(b"fixture")
+
+    def test_unexpected_memory_error_is_not_ignored(self) -> None:
+        with (
+            patch(
+                "weblate.trans.backups.ProjectBackup.load_memory",
+                side_effect=RuntimeError("unexpected failure"),
+            ),
+            self.assertRaisesRegex(RuntimeError, "unexpected failure"),
+        ):
+            fuzz_backups(b"fixture")
+
     def test_duplicate_zip_members_are_ignored(self) -> None:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
